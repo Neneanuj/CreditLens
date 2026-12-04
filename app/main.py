@@ -360,15 +360,15 @@ def page_selection() -> None:
     )
 
     if stab is not None:
-        top = stab.sort_values("stability_LASSO", ascending=False).head(18)
+        top = stab.sort_values("LASSO", ascending=False).head(18)
         thr = sel["threshold"]
         fig = go.Figure()
         fig.add_trace(
             go.Bar(
-                x=top["stability_LASSO"],
+                x=top["LASSO"],
                 y=top.index,
                 orientation="h",
-                marker_color=["#55A868" if v >= thr else "#C44E52" for v in top["stability_LASSO"]],
+                marker_color=["#55A868" if v >= thr else "#C44E52" for v in top["LASSO"]],
             )
         )
         fig.add_vline(x=thr, line_dash="dash", line_color="black")
