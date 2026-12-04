@@ -249,17 +249,27 @@ plt.show()
 """)
 
 md(r"""
-**Both targets show the funnel shape typical of a bounded response.** PD lives
-in (0, 1) and is right-skewed, so predictions near the floor have little room
-to be wrong downward, and the residual spread widens as predictions rise. The
-models are unbiased on average — residuals centre on zero across the range —
-but they are *heteroscedastic*.
+**The two targets behave differently here, and only PD shows the funnel.**
 
-The practical consequence for a credit application: a single point estimate of
-PD understates uncertainty for high-risk borrowers, which are exactly the ones
-a lender most needs a confidence interval on. A production version of this
-system would predict an interval (quantile regression, or conformal prediction)
-rather than a point. That is out of scope here, but it is the honest next step.
+For **PD**, residual spread is tight near the floor (predictions below ~0.05)
+and widens markedly as predictions rise. That is the signature of a bounded,
+right-skewed target: a prediction near zero has little room to be wrong
+downward. PD is **heteroscedastic**.
+
+For **LGD**, the spread is much more uniform across the predicted range. LGD is
+near-symmetric and centred around 0.53 rather than pressed against a boundary,
+so it does not develop the same funnel. Claiming heteroscedasticity for both
+would be reading PD's pattern into a plot that does not show it.
+
+Both are approximately unbiased — residuals centre on zero — though both drift
+slightly negative at the far right, the mild over-prediction of extreme cases
+that shrinkage produces.
+
+The practical consequence is specific to PD: a single point estimate understates
+uncertainty for high-risk borrowers, exactly the ones a lender most needs an
+interval on. A production version would predict intervals (quantile regression
+or conformal prediction) rather than points. Out of scope here, but the honest
+next step.
 """)
 
 md(r"""
@@ -393,14 +403,14 @@ for ax, tag in zip(axes, ['PD', 'LGD']):
     ref = ablation[(ablation.Target == tag) & (ablation.Variant == 'selected (all)')].iloc[0]
     d['delta'] = d.CV_RMSE - ref.CV_RMSE
     d = d.sort_values('delta')
-    colors = ['#55A868' if v > 0.002 else '#C44E52' for v in d.delta]
+    colors = ['#55A868' if v > 0 else '#C44E52' for v in d.delta]
     ax.barh(range(len(d)), d.delta, color=colors, edgecolor='white')
     ax.set_yticks(range(len(d)))
     ax.set_yticklabels([v.replace('drop ', '') for v in d.Variant], fontsize=9)
     ax.axvline(0, c='k', lw=1)
     ax.set_xlabel('increase in CV RMSE when the feature is removed')
     ax.set_title(f'Drop-column contribution — {tag}')
-plt.suptitle('What actually breaks when a feature is removed  (green = contributes, red = does not)',
+plt.suptitle('What actually breaks when a feature is removed  (green = removing it hurts, red = removing it does not)',
              fontsize=12.5, fontweight='bold')
 plt.tight_layout(rect=[0, 0, 1, 0.92])
 plt.savefig(FIGURES_DIR / '03_ablation.png')
@@ -420,6 +430,15 @@ or `Feature_64` (0.72) changes test RMSE by about −0.001 — and so does addin
 **`Feature_146`, a feature we know to be noise.** When a known-noise feature and
 a candidate feature move the metric by the same amount, that amount is the
 noise floor, not evidence.
+
+**And notice what the importance chart in §5 said about it.** On the selected
+set, Random Forest assigns `Feature_95` **10% of total importance — the 5th of
+8 features, ahead of all three binaries.** Yet removing it changes nothing.
+That gap is the whole lesson: **importance is attribution, not contribution.**
+A greedy tree hands splits to whatever columns are in front of it, and with
+only 8 candidates `Feature_95` absorbs splits that other features would have
+handled just as well. The only way to know what a feature is worth is to take
+it away and look.
 
 **So the honest conclusion is that PD has 7 real drivers, not 8.** Notebook 02's
 0.80 threshold was a reasonable pre-registered rule, and `Feature_95` cleared it
@@ -499,12 +518,34 @@ point by the feature's value, so direction is visible: for PD, high values of
 `Feature_5` pushes it **down** — matching the signs of the LASSO coefficients
 in notebook 02. The two methods agreeing on direction is a useful consistency check.
 
-The dependence plots are where the trees earn their keep. The relationship
-between the strongest driver and its SHAP contribution is **visibly curved and
-saturating** rather than a straight line — the signature of the logistic
-transformation the guideline said was used to generate the targets. A linear
-model is forced to fit a single slope through that curve, which is precisely
-the error XGBoost avoids and precisely why it beats LASSO on PD.
+**And SHAP independently corroborates the ablation.** On the PD summary plot,
+`Feature_95` ranks **last of the eight** by mean absolute SHAP value — the
+narrowest band on the chart. Random Forest's impurity importance put it 5th,
+ahead of all three binaries. Two of the three methods that measure *influence
+on predictions* (SHAP, drop-column) agree it is the weakest feature in the set;
+the one that measures *how often a tree used it* disagrees. That is the
+distinction between attribution and contribution, visible in one chart.
+
+The dependence plots are where the trees earn their keep, and the two targets
+look different enough to be worth describing separately rather than lumping together.
+
+**LGD / `Feature_11` is a textbook sigmoid.** The contribution is flat around
+−0.05 for values below about −5, rises steeply through the middle
+(−3 to +3), and flattens again into a plateau near +0.08 above +10. Both tails
+saturate. This is the logistic transformation the guideline described,
+recovered from the data without being told to look for it. A linear model must
+fit one slope through all of it — too steep in the tails, too shallow in the
+middle.
+
+**PD / `Feature_2` is milder.** It is monotonic and close to linear across most
+of its range, with gentle convexity: flatter at the bottom, steeper at the top.
+It does *not* saturate the way LGD does. So the nonlinearity is real but modest
+here, which is consistent with the fact that XGBoost's margin over LASSO on PD
+is a clear improvement rather than a transformation.
+
+The stair-step texture in both plots is the trees discretizing a continuous
+relationship into piecewise-constant regions — a reminder that these models
+approximate the curve rather than represent it.
 
 This also closes the loop on notebook 02's caveat. The linear selectors could
 not see curvature, so there was a real possibility they had discarded a feature
@@ -574,12 +615,19 @@ Aggregated across the test book, predicted and actual total Expected Loss land
 close together — portfolio-level errors partly cancel, which is the usual and
 useful property of aggregating independent predictions.
 
-**Per loan, the picture is weaker,** and it has to be: EL multiplies two
-imperfect predictions, so their errors compound. With PD at R² ≈ 0.57 and LGD
-at ≈ 0.32, the product cannot be better than either. This is worth saying out
-loud rather than presenting the flattering portfolio number alone — a lender
-pricing an individual loan gets a noticeably noisier estimate than one sizing
-reserves across a book.
+**Per loan, EL lands at R² ≈ 0.52** — close to PD's 0.57 and well above LGD's
+0.32. That ordering is worth pausing on, because the naive expectation is that
+multiplying two imperfect predictions compounds their errors and lands below
+both. It does not here, and the reason is informative: **EL is dominated by PD.**
+LGD is concentrated around 0.53 with a comparatively narrow spread, so it acts
+as a modest multiplier on the EL scale rather than a driver of its variance.
+Getting LGD roughly right is enough; getting PD right is what matters.
+
+**The scatter also shows clear shrinkage.** Predicted EL rarely exceeds
+\$43k while actual EL reaches \$60k, and the low end is over-predicted — the
+classic regression-to-the-mean pattern. For a lender this is the dangerous
+direction of error: the riskiest loans in the book are *systematically*
+under-priced, not randomly mis-priced.
 
 It also shows why the two-model architecture was right. PD and LGD are
 uncorrelated and driven by disjoint feature sets, so they are separate
@@ -612,9 +660,9 @@ md(r"""
 **What the experiments established**
 
 1. **XGBoost > Random Forest on both targets**, and both beat the linear LASSO
-   baseline on PD. The gap over LASSO is the nonlinearity — confirmed visually
-   in the SHAP dependence plots, which show the saturating logistic curve the
-   guideline described.
+   baseline on PD. The gap over LASSO is the nonlinearity, confirmed visually
+   in the SHAP dependence plots — clearly sigmoid for LGD's strongest driver,
+   more mildly convex for PD's.
 2. **Feature selection helped all four configurations**, on CV and on test.
    Random Forest gained most (+0.089 test R² on PD) because with
    `max_features ≈ √200 ≈ 14`, most of its split candidates were noise.
@@ -640,8 +688,8 @@ md(r"""
 
 **Honest limitations**
 
-- Residuals are heteroscedastic; a production system should predict intervals,
-  not points.
+- PD's residuals are heteroscedastic (LGD's are not); a production system should
+  predict intervals for PD, not points.
 - The test set is 200 loans, so differences under ~0.01 R² are not meaningful.
 - The data is synthetic with known structure. Real credit data brings missing
   values, class imbalance, macroeconomic drift, and regulatory constraints on
