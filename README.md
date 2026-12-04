@@ -96,11 +96,35 @@ whether selection discarded anything the trees could have used.
 
 ## Key results
 
+**Feature selection** (200 features in):
+
 | | PD | LGD |
 |---|---|---|
-| Features retained (of 200) | 8 | 5 |
-| Univariate signal floor | ±0.062 | ±0.062 |
-| Driver overlap between targets | \| none — the sets are disjoint | |
+| Retained | 8 | 5 |
+| Driver overlap between targets | none — the sets are disjoint | |
+| CV R², full 200 features (LASSO) | 0.556 | 0.402 |
+| CV R², selected features (LASSO) | **0.574** | **0.421** |
 
-See the notebooks for the full tables; `03` carries the final held-out
-test-set comparison across all models.
+Cutting 96% of the features *improved* accuracy. Ridge, which cannot select,
+reached only 0.427 / 0.252 — the clearest argument for selection in the project.
+
+**Final held-out test performance** (tuned XGBoost on selected features):
+
+| Target | Test RMSE | Test MAE | Test R² |
+|---|---|---|---|
+| PD | 0.1156 | 0.0906 | 0.570 |
+| LGD | 0.1183 | 0.0966 | 0.316 |
+
+Feature selection improved **all four** tree configurations on both CV and the
+test set, and made tuning 12× faster. XGBoost beat Random Forest on both
+targets; both beat the linear baseline on PD, which is the nonlinearity the
+SHAP dependence plots make visible.
+
+**A finding from auditing our own work.** Notebook 02's stability rule admitted
+`Feature_95` for PD at 0.81 against an 0.80 threshold. A drop-column ablation in
+notebook 03 shows its contribution is zero within noise — the same magnitude as
+adding a known-noise control feature. PD really has **7** drivers. The
+8-feature set is kept as the headline result to avoid selecting on the test set,
+and the 7-feature model is flagged as the one worth deploying.
+
+See the notebooks for full tables and figures.

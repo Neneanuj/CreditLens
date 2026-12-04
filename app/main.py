@@ -382,11 +382,17 @@ def page_selection() -> None:
 
         if target == PD_COL:
             st.warning(
-                "**An honest caveat.** `Feature_95` survives 81% of subsamples "
-                "against an 80% threshold, with `Feature_104` (74%) and "
-                "`Feature_64` (72%) just below. The cut is slicing through a "
-                "shoulder here, not a clean gap, so `Feature_95` is a borderline "
-                "inclusion rather than a confident one."
+                "**An honest caveat — and how it resolved.** `Feature_95` "
+                "survives 81% of subsamples against an 80% threshold, with "
+                "`Feature_104` (74%) and `Feature_64` (72%) just below. The cut "
+                "slices through a shoulder here, not a clean gap.\n\n"
+                "The drop-column ablation in notebook 03 settled it: removing "
+                "`Feature_95` changes CV RMSE by −0.0018 — zero within noise, and "
+                "the same magnitude as adding a feature known to be pure noise. "
+                "**PD really has 7 drivers, not 8.** The 8-feature set is kept as "
+                "the headline result because the 0.80 rule was fixed in advance "
+                "and revising it after seeing test numbers would bias the reported "
+                "performance. `Feature_95` costs nothing to carry."
             )
         else:
             st.success(
