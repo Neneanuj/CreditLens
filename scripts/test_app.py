@@ -3,6 +3,7 @@
 Streamlit renders page bodies over a websocket, so an HTTP 200 on / proves
 nothing. AppTest actually executes the script and surfaces exceptions.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -72,8 +73,20 @@ at.sidebar.radio[0].set_value("Risk Calculator").run()
 if at.exception:
     failures.append(("Risk Calculator", "load", str(at.exception[0].value)[:400]))
 else:
-    metrics = {m.label: m.value for m in at.metric}
-    print(f"OK    Risk Calculator -> {metrics}")
+    def readout(app):
+        """Values now live in custom HTML tiles, not st.metric — parse them out."""
+        blob = " ".join(m.value for m in app.markdown)
+        el = re.search(r'cr-hero-value">\$([\d,]+)<', blob)
+        pct = re.findall(r'cr-tile-value">([\d.]+)%<', blob)
+        return {"EL": el.group(1) if el else None,
+                "PD": pct[0] if len(pct) > 0 else None,
+                "LGD": pct[1] if len(pct) > 1 else None}
+
+    before = readout(at)
+    print(f"OK    Risk Calculator -> {before}")
+    if None in before.values():
+        failures.append(("Risk Calculator", "readout", f"could not parse tiles: {before}"))
+        print("FAIL  Risk Calculator -> could not parse PD/LGD/EL from rendered tiles")
     if at.slider:
         s = at.slider[0]
         s.set_value(float(s.max)).run()
@@ -81,8 +94,16 @@ else:
             failures.append(("Risk Calculator", "move slider", str(at.exception[0].value)[:400]))
             print(f"FAIL  Risk Calculator -> slider: {at.exception[0].value}")
         else:
-            moved = {m.label: m.value for m in at.metric}
-            print(f"OK    Risk Calculator -> slider to max: {moved}")
+            after = readout(at)
+            print(f"OK    Risk Calculator -> slider to max: {after}")
+            if after["PD"] == before["PD"]:
+                failures.append(("Risk Calculator", "live scoring",
+                                 "moving the top PD driver did not change PD"))
+                print("FAIL  Risk Calculator -> PD did not respond to its driver")
+            if after["LGD"] != before["LGD"]:
+                failures.append(("Risk Calculator", "disjoint sets",
+                                 f"moving a PD driver changed LGD: {before['LGD']} -> {after['LGD']}"))
+                print("FAIL  Risk Calculator -> a PD driver moved LGD (sets should be disjoint)")
 
 print("\n" + "=" * 60)
 if failures:
