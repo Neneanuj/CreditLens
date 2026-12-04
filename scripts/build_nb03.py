@@ -49,7 +49,7 @@ from src import training
 from src.config import (FIGURES_DIR, RESULTS_DIR, SEED, TARGETS, TARGET_SHORT,
                         DEFAULT_EAD, BINARY_FEATURES)
 from src.data import load_split
-from src.modeling import regression_metrics
+from src.modeling import regression_metrics, cv_metrics
 
 pd.set_option('display.width', 200); pd.set_option('display.max_columns', 60)
 sns.set_theme(style='whitegrid', palette='deep')

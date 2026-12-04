@@ -211,7 +211,7 @@ def page_overview() -> None:
                         "Univariate r": round(float(screen.loc[f, f"corr_{target}"]), 3),
                     }
                 )
-            st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +237,7 @@ def page_data() -> None:
                 height=320, margin=dict(l=10, r=10, t=40, b=10),
                 title=f"{TARGET_SHORT[target]} — {target}", bargap=0.03,
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
 
     r = df[PD_COL].corr(df[LGD_COL])
     st.info(
@@ -281,7 +281,7 @@ def page_data() -> None:
         yaxis=dict(autorange="reversed"),
         xaxis_title="Pearson correlation with target",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
 
     with st.expander("Scale audit — why standardization is mandatory"):
         scale = get_csv("eda_scale_audit.csv")
@@ -296,10 +296,10 @@ def page_data() -> None:
                 "model here is wrapped in a `Pipeline(StandardScaler → model)`, "
                 "refit inside each CV fold."
             )
-            st.dataframe(scale.head(5).round(3), use_container_width=True)
+            st.dataframe(scale.head(5).round(3), width='stretch')
 
     with st.expander("Raw data"):
-        st.dataframe(df.head(200), use_container_width=True, height=400)
+        st.dataframe(df.head(200), width='stretch', height=400)
 
 
 # ---------------------------------------------------------------------------
@@ -341,7 +341,7 @@ def page_selection() -> None:
                 "CV_R2_mean": "CV R²",
             }
         )
-        st.dataframe(show.round(4), use_container_width=True)
+        st.dataframe(show.round(4), width='stretch')
         st.markdown(
             "**Ridge keeps all 200 features and performs worst.** L2 shrinks "
             "coefficients but never to zero, so it cannot select — and the ~190 "
@@ -378,7 +378,7 @@ def page_selection() -> None:
             xaxis_title="fraction of subsamples retaining the feature",
             xaxis_range=[0, 1.03],
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
 
         if target == PD_COL:
             st.warning(
@@ -405,13 +405,13 @@ def page_selection() -> None:
     st.subheader("Final feature set")
     cons = get_csv(f"selection_consensus_{tag}.csv")
     if cons is not None:
-        st.dataframe(cons.loc[feats].round(3), use_container_width=True)
+        st.dataframe(cons.loc[feats].round(3), width='stretch')
 
     st.image(
         str(Path(__file__).resolve().parents[1] / "artifacts/figures/02_regularization_paths.png"),
         caption="Regularization paths — read right to left: as the penalty relaxes, "
                 "features enter one at a time. Order of entry ranks usefulness.",
-        use_container_width=True,
+        width='stretch',
     )
 
 
@@ -456,7 +456,7 @@ def page_performance() -> None:
             "Test_RMSE": "Test RMSE", "Test_MAE": "Test MAE", "Test_R2": "Test R²",
         }
     )
-    st.dataframe(show.round(4), hide_index=True, use_container_width=True)
+    st.dataframe(show.round(4), hide_index=True, width='stretch')
 
     c1, c2 = st.columns(2)
     with c1:
@@ -466,7 +466,7 @@ def page_performance() -> None:
             title="Test RMSE (lower is better)",
         )
         fig.update_layout(height=360, margin=dict(l=10, r=10, t=50, b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
     with c2:
         fig = px.bar(
             sub, x="Model", y="Test_R2", color="Features", barmode="group",
@@ -474,7 +474,7 @@ def page_performance() -> None:
             title="Test R² (higher is better)",
         )
         fig.update_layout(height=360, margin=dict(l=10, r=10, t=50, b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
 
     st.divider()
     st.subheader("Predicted vs actual on the held-out test set")
@@ -498,7 +498,7 @@ def page_performance() -> None:
         height=460, margin=dict(l=10, r=10, t=30, b=10),
         xaxis_title=f"actual {target}", yaxis_title="predicted",
     )
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
 
     with st.expander("Tuned hyperparameters"):
         for _, row in sub.iterrows():
@@ -606,7 +606,7 @@ def page_calculator() -> None:
     fig.update_layout(height=300, margin=dict(l=10, r=10, t=40, b=10),
                       title="Where this borrower sits in the portfolio's PD distribution",
                       showlegend=False, bargap=0.03)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
 
     if pd_hat > df[PD_COL].quantile(0.90):
         st.error("**High risk** — PD is in the portfolio's worst decile.")
