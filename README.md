@@ -1,0 +1,106 @@
+# Loans & FinTech Products — Default Probability and Loss Given Default
+
+**INFO7374 Trading System Engineering — Final Project**
+Dataset: `Lecture04_Synthetic_Credit_Risk_Dataset.csv` (1,000 × 202)
+
+Predicting two credit-risk quantities from 200 anonymised features:
+
+- **PD** — `Default_Probability`, the chance a borrower defaults
+- **LGD** — `Loss_Given_Default`, the fraction of exposure lost if they do
+
+Together these give **Expected Loss = PD × LGD × EAD**, the quantity a lender
+actually prices against.
+
+---
+
+## Quick start
+
+```bash
+# 1. Environment (uv-managed, pinned)
+uv venv --python cpython-3.12-macos-aarch64 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+
+# macOS only: XGBoost needs the OpenMP runtime
+brew install libomp
+
+# 2. Launch the app
+.venv/bin/streamlit run app/main.py
+```
+
+The app loads pre-trained models from `artifacts/`, so it starts instantly.
+To regenerate everything from scratch, run the notebooks in order.
+
+---
+
+## Repository layout
+
+```
+├── data/                   Lecture04_Synthetic_Credit_Risk_Dataset.csv
+├── docs/                   Project guideline PDF
+├── notebooks/
+│   ├── 01_EDA.ipynb                  Data verification, targets, signal screen
+│   ├── 02_Feature_Selection.ipynb    Ridge / LASSO / ElasticNet / LARS
+│   └── 03_Models_RF_XGBoost.ipynb    Random Forest & XGBoost, both targets
+├── src/
+│   ├── config.py           Paths, seed, schema — the single source of truth
+│   ├── data.py             Loading and the canonical train/test split
+│   ├── eda.py              EDA computations
+│   ├── modeling.py         Model factories, metrics, CV helpers
+│   ├── selection.py        Penalized selectors + bootstrap stability selection
+│   └── training.py         Tree-ensemble tuning and evaluation
+├── app/                    Streamlit application
+├── artifacts/
+│   ├── models/             Serialized tuned models
+│   ├── figures/            Exported figures
+│   └── results/            Metrics tables, selected feature sets
+└── scripts/                Notebook builders (notebooks are the deliverable)
+```
+
+---
+
+## How the three guideline items are addressed
+
+**1. Model selection — Ridge, LASSO, ElasticNet, Least Angle Regression**
+(`02_Feature_Selection.ipynb`)
+
+All four are fit per target inside a `Pipeline(StandardScaler → estimator)`,
+with the penalty chosen by internal cross-validation. Because a single LASSO
+fit is an unstable estimate of a feature *set* at n/p ≈ 4, selection is decided
+by **bootstrap stability selection**: 300 refits on random 50% subsamples,
+keeping only features retained in ≥ 80% of them.
+
+**2. Random Forest and XGBoost, two separate regression tasks**
+(`03_Models_RF_XGBoost.ipynb`)
+
+Both models are tuned by randomized search over K-fold CV and trained on **both**
+the full 200 features and the selected subset — a 2×2×2 design that tests
+whether selection discarded anything the trees could have used.
+
+**3. UI** — `app/`, Streamlit.
+
+---
+
+## Methodology notes
+
+- **Seed 42 everywhere**, set in `src/config.py`. The train/test split is
+  derived from it, so notebooks and the app see identical partitions.
+- **The 20% test set is scored exactly once**, in notebook 03. All tuning and
+  selection uses cross-validation on the training split only.
+- **Scaling happens inside the pipeline**, so it is refit within each CV fold
+  and no test-fold statistics leak into training. This matters: the numeric
+  features span an ~80× range of standard deviations.
+- **Repeated K-fold (3 × 5)** is used for reporting, because at n = 800 a single
+  5-fold split is too noisy to rank models on.
+
+---
+
+## Key results
+
+| | PD | LGD |
+|---|---|---|
+| Features retained (of 200) | 8 | 5 |
+| Univariate signal floor | ±0.062 | ±0.062 |
+| Driver overlap between targets | \| none — the sets are disjoint | |
+
+See the notebooks for the full tables; `03` carries the final held-out
+test-set comparison across all models.
