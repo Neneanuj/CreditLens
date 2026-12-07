@@ -17,6 +17,7 @@ PAGES = [
     "Data Explorer",
     "Feature Selection",
     "Model Performance",
+    "SHAP & Ablation",
     "Risk Calculator",
 ]
 
@@ -66,6 +67,17 @@ if target_radio is not None:
     print(f"{status}  Model Performance -> switch to LGD")
     if at.exception:
         failures.append(("Model Performance", "switch target", str(at.exception[0].value)[:400]))
+
+at = AppTest.from_file(str(ROOT / "app" / "main.py"), default_timeout=180)
+at.run()
+at.sidebar.radio[0].set_value("SHAP & Ablation").run()
+target_radio = next((r for r in at.radio if r.label == "Target"), None)
+if target_radio is not None:
+    target_radio.set_value("LGD").run()
+    status = "FAIL" if at.exception else "OK  "
+    print(f"{status}  SHAP & Ablation -> switch to LGD")
+    if at.exception:
+        failures.append(("SHAP & Ablation", "switch target", str(at.exception[0].value)[:400]))
 
 at = AppTest.from_file(str(ROOT / "app" / "main.py"), default_timeout=180)
 at.run()

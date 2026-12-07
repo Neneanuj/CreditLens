@@ -1,11 +1,12 @@
 """Credit Risk Workbench — Streamlit UI (guideline item 3).
 
-Five screens:
+Six screens:
 
   Overview            what was built and what it found
   Data Explorer       the dataset and its univariate signal
   Feature Selection   Ridge / LASSO / ElasticNet / LARS + stability selection
   Model Performance   Random Forest vs XGBoost, full vs selected features
+  SHAP & Ablation     XGBoost interpretability and drop-column feature audit
   Risk Calculator     live PD / LGD prediction and Expected Loss
 
 Numbers are read from artifacts/ produced by the three notebooks, so the app
@@ -35,6 +36,7 @@ from src.config import (  # noqa: E402
     ALL_FEATURES,
     BINARY_FEATURES,
     DEFAULT_EAD,
+    FIGURES_DIR,
     RESULTS_DIR,
     TARGET_SHORT,
     TARGETS,
@@ -96,6 +98,18 @@ def get_lasso_path(target: str):
     return alphas, coefs, list(X_tr.columns)
 
 
+@st.cache_data(show_spinner="Computing SHAP values…")
+def get_shap_values(target: str):
+    """TreeSHAP attributions for the selected-feature XGBoost model on test split."""
+    import shap
+
+    bundle = load_model("XGBoost", target, "selected")
+    _, X_te, _, _ = load_split(target)
+    Xs = X_te[bundle["features"]]
+    vals = np.asarray(shap.TreeExplainer(bundle["model"]).shap_values(Xs), dtype=float)
+    return vals, Xs
+
+
 def plot(fig, height=360, **kw):
     fig.update_layout(**T.plotly_layout(height=height, **kw))
     st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
@@ -128,7 +142,14 @@ st.sidebar.markdown(
 )
 st.sidebar.markdown("<div style='height:.9rem'></div>", unsafe_allow_html=True)
 
-PAGES = ["Overview", "Data Explorer", "Feature Selection", "Model Performance", "Risk Calculator"]
+PAGES = [
+    "Overview",
+    "Data Explorer",
+    "Feature Selection",
+    "Model Performance",
+    "SHAP & Ablation",
+    "Risk Calculator",
+]
 page = st.sidebar.radio("Navigate", PAGES, label_visibility="collapsed")
 
 missing = [
@@ -591,6 +612,155 @@ def page_performance() -> None:
 
 
 # ---------------------------------------------------------------------------
+# SHAP & Ablation
+# ---------------------------------------------------------------------------
+
+def page_shap_ablation() -> None:
+    header(
+        "Step 04 · Audit",
+        "SHAP &amp; Ablation",
+        "Opening the XGBoost model with TreeSHAP to see how each driver moves "
+        "predictions, then verifying true contribution with drop-column ablation.",
+    )
+
+    tag = st.radio(
+        "Target", ["PD", "LGD"], horizontal=True,
+        format_func=lambda t: f"{t} — {'Default_Probability' if t == 'PD' else 'Loss_Given_Default'}",
+    )
+    target = PD_COL if tag == "PD" else LGD_COL
+    vals, Xs = get_shap_values(target)
+    feats = list(Xs.columns)
+
+    mean_abs = pd.Series(np.abs(vals).mean(axis=0), index=feats).sort_values(ascending=False)
+    top_feat = mean_abs.index[0]
+
+    ablation = get_csv("ablation.csv", index_col=None)
+    sub_ab = ablation[ablation.Target == tag].copy() if ablation is not None else None
+    max_drop_feat, max_drop_val = "—", 0.0
+    if sub_ab is not None and not sub_ab.empty:
+        ref = sub_ab[sub_ab.Variant == "selected (all)"].iloc[0]
+        sub_ab["delta_cv"] = sub_ab["CV_RMSE"] - ref["CV_RMSE"]
+        sub_ab["delta_test"] = sub_ab["Test_RMSE"] - ref["Test_RMSE"]
+        drops = sub_ab[sub_ab.Variant.str.startswith("drop ")].sort_values("delta_cv", ascending=False)
+        if not drops.empty:
+            max_drop_feat = drops.iloc[0]["Variant"].replace("drop ", "")
+            max_drop_val = float(drops.iloc[0]["delta_cv"])
+
+    real_count = "7 of 8" if tag == "PD" else "5 of 5"
+    real_note = "Feature_95 fails ablation" if tag == "PD" else "clean separation"
+    tiles([
+        ("Explained model", "XGBoost", f"{len(feats)} selected features · test set", False),
+        ("Top SHAP driver", top_feat, f"mean |SHAP| = {mean_abs.iloc[0]:.4f}", True),
+        ("Biggest drop cost", max_drop_feat, f"+{max_drop_val:.4f} CV RMSE if removed", False),
+        ("Audit verdict", real_count, real_note, True),
+    ])
+
+    st.markdown(T.section("SHAP feature attribution"), unsafe_allow_html=True)
+    c1, c2 = st.columns([1, 1], gap="medium")
+
+    with c1:
+        st.markdown("**Mean |SHAP| impact on test predictions**")
+        ordered = mean_abs.iloc[::-1]
+        colors = [T.SERIES_2 if f in BINARY_SET else T.SERIES_1 for f in ordered.index]
+        fig = go.Figure()
+        fig.add_trace(go.Bar(
+            x=ordered.values, y=ordered.index, orientation="h",
+            marker_color=colors, marker_line_color=T.SURFACE, marker_line_width=1,
+            text=[f"{v:.4f}" for v in ordered.values], textposition="outside",
+            textfont=dict(size=10, color=T.INK_2),
+            hovertemplate="%{y}<br>mean |SHAP| = %{x:.4f}<extra></extra>",
+        ))
+        plot(fig, 360, xaxis_title="mean |SHAP value|",
+             xaxis_range=[0, float(ordered.max()) * 1.22], showlegend=False)
+        st.caption("Blue = numeric · orange = binary. Ranks drivers by average impact across the 200 test loans.")
+
+    with c2:
+        st.markdown("**Nonlinear dependence curve**")
+        inspect_feat = st.selectbox("Inspect feature", list(mean_abs.index))
+        idx = feats.index(inspect_feat)
+        x_vals = Xs[inspect_feat].to_numpy()
+        s_vals = vals[:, idx]
+        fig = go.Figure()
+        fig.add_hline(y=0, line_dash="dash", line_color=T.AXIS, line_width=1.2)
+        fig.add_trace(go.Scatter(
+            x=x_vals, y=s_vals, mode="markers",
+            marker=dict(
+                size=7,
+                color=T.SERIES_2 if inspect_feat in BINARY_SET else T.SERIES_1,
+                opacity=0.6,
+                line=dict(width=1, color=T.SURFACE),
+            ),
+            hovertemplate=f"{inspect_feat} = %{{x:.3f}}<br>SHAP = %{{y:+.4f}}<extra></extra>",
+        ))
+        extra = {"xaxis_tickvals": [0, 1]} if inspect_feat in BINARY_SET else {}
+        plot(fig, 295, xaxis_title=inspect_feat, yaxis_title="SHAP contribution",
+             showlegend=False, **extra)
+        st.caption("Curvature shows the logistic nonlinearity that linear LASSO cannot fit directly.")
+
+    beeswarm = FIGURES_DIR / f"03_shap_summary_{tag}.png"
+    if beeswarm.exists():
+        with st.expander("SHAP beeswarm summary (direction & feature values from Notebook 03)"):
+            st.image(str(beeswarm), width="stretch")
+
+    st.markdown(T.section("Drop-column ablation audit"), unsafe_allow_html=True)
+    if sub_ab is None or sub_ab.empty:
+        st.error("`ablation.csv` not found — run notebook 03.")
+        return
+
+    drops = sub_ab[sub_ab.Variant.str.startswith("drop ")].copy()
+    drops["feature"] = drops["Variant"].str.replace("drop ", "", regex=False)
+    drops = drops.sort_values("delta_cv", ascending=True)
+    bar_colors = [T.SERIES_1 if v > 0 else T.CRITICAL for v in drops["delta_cv"]]
+
+    fig = go.Figure()
+    fig.add_vline(x=0, line_color=T.AXIS, line_width=1.2)
+    fig.add_trace(go.Bar(
+        x=drops["delta_cv"], y=drops["feature"], orientation="h",
+        marker_color=bar_colors, marker_line_color=T.SURFACE, marker_line_width=1,
+        text=[f"{v:+.4f}" for v in drops["delta_cv"]], textposition="outside",
+        textfont=dict(size=10, color=T.INK_2),
+        hovertemplate="drop %{y}<br>Δ CV RMSE = %{x:+.4f}<extra></extra>",
+    ))
+    lo_x = min(-0.006, float(drops["delta_cv"].min()) * 1.35)
+    hi_x = float(drops["delta_cv"].max()) * 1.22
+    plot(fig, 340, xaxis_title="Δ CV RMSE when feature is removed  (positive = model gets worse)",
+         xaxis_range=[lo_x, hi_x], showlegend=False)
+    st.caption("Blue = genuine driver (removing it hurts CV RMSE) · red = zero/negative contribution.")
+
+    if tag == "PD":
+        st.markdown(
+            T.note(
+                "⚠ Audit finding: Feature_95 adds zero signal within noise",
+                "Removing <code>Feature_95</code> slightly <i>improves</i> CV RMSE "
+                "(−0.0018), matching the noise-floor fluctuation of adding back "
+                "known noise (<code>Feature_146</code>), while SHAP already ranks "
+                "it last of eight. PD really has <b>7</b> true drivers; the 8-feature "
+                "set is kept as the headline to avoid revising a pre-registered rule on test results.",
+                "warn",
+            ),
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            T.note(
+                "✓ All five LGD drivers verified by ablation",
+                "Every single LGD feature produces a positive drop-column cost on CV "
+                "(led by <code>Feature_11</code> at +0.0181 RMSE), confirming the "
+                "clean 5-feature stability selection.",
+                "good",
+            ),
+            unsafe_allow_html=True,
+        )
+
+    with st.expander("Full ablation table (including near-threshold & noise controls)"):
+        show_ab = sub_ab[["Variant", "k", "CV_RMSE", "delta_cv", "Test_RMSE", "delta_test", "Test_R2"]].rename(
+            columns={"delta_cv": "Δ CV RMSE", "delta_test": "Δ Test RMSE",
+                     "CV_RMSE": "CV RMSE", "Test_RMSE": "Test RMSE", "Test_R2": "Test R²"}
+        )
+        st.dataframe(show_ab.round(4), hide_index=True, width="stretch")
+
+
+# ---------------------------------------------------------------------------
 # Risk Calculator
 # ---------------------------------------------------------------------------
 
@@ -712,6 +882,7 @@ ROUTES = {
     "Data Explorer": page_data,
     "Feature Selection": page_selection,
     "Model Performance": page_performance,
+    "SHAP & Ablation": page_shap_ablation,
     "Risk Calculator": page_calculator,
 }
 
