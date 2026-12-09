@@ -115,10 +115,11 @@ reached only 0.427 / 0.252 — the clearest argument for selection in the projec
 | PD | 0.1156 | 0.0906 | 0.570 |
 | LGD | 0.1183 | 0.0966 | 0.316 |
 
-Feature selection improved **all four** tree configurations on both CV and the
-test set, and made tuning 12× faster. XGBoost beat Random Forest on both
-targets; both beat the linear baseline on PD, which is the nonlinearity the
-SHAP dependence plots make visible.
+Feature selection improved both tree models on both targets, on CV and the
+test set, and made tuning about 9× faster. XGBoost beat Random Forest on both
+targets, but the trees barely improve on the linear LASSO baseline: XGBoost
+only narrowly beats it on PD (test R² 0.570 vs 0.561), and LASSO is best on
+LGD (0.369 vs about 0.316).
 
 **A finding from auditing our own work.** Notebook 02's stability rule admitted
 `Feature_95` for PD at 0.81 against an 0.80 threshold. A drop-column ablation in

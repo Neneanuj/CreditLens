@@ -145,17 +145,17 @@ Combined with notebook 02's own finding that the reduced set also beat the full
 set *linearly*, the evidence is consistent across completely different model
 families.
 
-**Random Forest gains the most, and the reason is mechanical.** RF was tuned
-with `max_features` around `sqrt`, so at each split it considers roughly
-√200 ≈ 14 candidate columns. When only 8 of 200 features carry signal, the
-overwhelming majority of those 14 candidates are noise, and many splits are
-made on nothing. Drop to 8 features and every split is chosen from a pool that
-is almost entirely signal. XGBoost gains less because boosting with
-`colsample_bytree` and a shrinking learning rate is already better at ignoring
-useless columns — it just has to spend trees doing it.
+**Random Forest gains the most, and the reason is mechanical.** On all 200
+features the tuned RF uses `max_features = 0.3`, so at each split it draws about
+60 candidate columns. When only 8 of 200 features carry signal, most of those
+candidates are noise, and many splits go to features that only looked useful by
+chance. With a handful of strong features, every candidate carries signal.
+XGBoost gains less because boosting with `colsample_bytree` and a shrinking
+learning rate is already better at ignoring useless columns; it just has to
+spend trees doing it.
 
-**And the cost side is dramatic.** Tuning XGBoost on PD took **29.3s** on 200
-features and **2.4s** on 8 — a 12× speedup for a model that is also more
+**And the cost side is dramatic.** Tuning XGBoost on PD took **16.6s** on 200
+features and **1.9s** on 8, about a 9× speedup for a model that is also more
 accurate and can be explained with eight numbers instead of two hundred.
 """)
 
@@ -659,14 +659,18 @@ md(r"""
 
 **What the experiments established**
 
-1. **XGBoost > Random Forest on both targets**, and both beat the linear LASSO
-   baseline on PD. The gap over LASSO is the nonlinearity, confirmed visually
-   in the SHAP dependence plots — clearly sigmoid for LGD's strongest driver,
-   more mildly convex for PD's.
-2. **Feature selection helped all four configurations**, on CV and on test.
-   Random Forest gained most (+0.089 test R² on PD) because with
-   `max_features ≈ √200 ≈ 14`, most of its split candidates were noise.
-   Tuning also ran **12× faster** on 8 features than on 200.
+1. **XGBoost > Random Forest on both targets**, but the trees barely improve
+   on the linear LASSO baseline, if at all. On PD, XGBoost only narrowly beats
+   LASSO on the same 8 features (test R² 0.570 vs 0.561) and Random Forest
+   trails it (0.505). On LGD, LASSO is best (0.369 vs about 0.316 for both
+   trees). The SHAP dependence plots do show nonlinearity (clearly sigmoid for
+   LGD's strongest driver, more mildly convex for PD's), but on a 200-loan test
+   set it buys the trees little or nothing over a linear model.
+2. **Feature selection helped both models on both targets**, on CV and on
+   test. Random Forest gained most (+0.089 test R² on PD): on all 200 features
+   it drew about 60 candidates at each split (`max_features = 0.3`), and most
+   of them were noise. Tuning also ran **about 9× faster** on 8 features than
+   on 200.
 3. **PD is far more predictable than LGD** (R² 0.57 vs 0.32). That is a property
    of the data, not a tuning failure.
 4. **Impurity importance on 200 features is unreliable** — a known-noise feature
