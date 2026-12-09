@@ -50,8 +50,12 @@ print("\n--- interaction checks ---")
 at = AppTest.from_file(str(ROOT / "app" / "main.py"), default_timeout=180)
 at.run()
 at.sidebar.radio[0].set_value("Feature Selection").run()
-if at.selectbox:
-    at.selectbox[0].set_value("Loss_Given_Default").run()
+target_radio = next((r for r in at.radio if r.label == "Target"), None)
+if target_radio is None:
+    failures.append(("Feature Selection", "switch target", "no Target control found"))
+    print("FAIL  Feature Selection -> no Target control found")
+else:
+    target_radio.set_value("Loss_Given_Default").run()
     status = "FAIL" if at.exception else "OK  "
     print(f"{status}  Feature Selection -> switch target to LGD")
     if at.exception:
@@ -116,6 +120,57 @@ else:
                 failures.append(("Risk Calculator", "disjoint sets",
                                  f"moving a PD driver changed LGD: {before['LGD']} -> {after['LGD']}"))
                 print("FAIL  Risk Calculator -> a PD driver moved LGD (sets should be disjoint)")
+
+    # Switching the starting profile must move the drivers to that borrower's values.
+    from src.data import load_raw
+    raw = load_raw()
+
+    def sliders_match_row(app, idx):
+        return all(abs(s.value - float(raw.iloc[idx][s.label])) < 1e-6 for s in app.slider)
+
+    at = AppTest.from_file(str(ROOT / "app" / "main.py"), default_timeout=180)
+    at.run()
+    at.sidebar.radio[0].set_value("Risk Calculator").run()
+    median_el = readout(at)["EL"]
+    at.session_state["row_idx"] = 734
+    next(r for r in at.radio if r.label == "Starting profile").set_value("Random borrower").run()
+    drawn = readout(at)
+    if at.exception:
+        failures.append(("Risk Calculator", "random borrower", str(at.exception[0].value)[:400]))
+        print(f"FAIL  Risk Calculator -> random borrower: {at.exception[0].value}")
+    elif not sliders_match_row(at, 734) or drawn["EL"] == median_el:
+        failures.append(("Risk Calculator", "random borrower",
+                         f"drivers did not load borrower #734 (EL {median_el} -> {drawn['EL']})"))
+        print("FAIL  Risk Calculator -> switching profile left the drivers at the median")
+    else:
+        print(f"OK    Risk Calculator -> borrower #734: {drawn}")
+        next(b for b in at.button if b.label == "Draw another").click().run()
+        idx = at.session_state["row_idx"]
+        if at.exception or not sliders_match_row(at, idx):
+            failures.append(("Risk Calculator", "draw another",
+                             f"drivers did not load borrower #{idx}"))
+            print(f"FAIL  Risk Calculator -> 'Draw another' left the drivers stale (#{idx})")
+        else:
+            print(f"OK    Risk Calculator -> draw another, borrower #{idx}: {readout(at)}")
+
+# One session across every page. Widgets on two pages that share a label and
+# option text share an identity, so a choice made on one page leaks into the
+# other (picking a target on Feature Selection used to crash Model Performance).
+at = AppTest.from_file(str(ROOT / "app" / "main.py"), default_timeout=180)
+at.run()
+at.sidebar.radio[0].set_value("Feature Selection").run()
+next(r for r in at.radio if r.label == "Target").set_value("Loss_Given_Default").run()
+crashed = None
+for page in PAGES:
+    at.sidebar.radio[0].set_value(page).run()
+    if at.exception:
+        crashed = (page, str(at.exception[0].value)[:400])
+        break
+if crashed:
+    failures.append(("Cross-page", crashed[0], crashed[1]))
+    print(f"FAIL  Cross-page -> {crashed[0]}: {crashed[1]}")
+else:
+    print("OK    Cross-page -> every page after choosing LGD on Feature Selection")
 
 print("\n" + "=" * 60)
 if failures:

@@ -1,4 +1,4 @@
-"""Credit Risk Workbench — Streamlit UI (guideline item 3).
+"""Credit Risk Workbench: Streamlit UI (guideline item 3).
 
 Six screens:
 
@@ -116,17 +116,15 @@ def plot(fig, height=360, **kw):
 
 
 def tiles(items):
-    """items: list of (label, value, note, accent)."""
-    cols = st.columns(len(items), gap="small")
-    for col, (label, value, note, accent) in zip(cols, items):
-        col.markdown(T.tile(label, value, note, accent), unsafe_allow_html=True)
+    """items: list of (label, value, note, accent). One grid, so every tile in
+    the row gets the same width and height."""
+    st.markdown(T.tile_row([T.tile(*item) for item in items]), unsafe_allow_html=True)
 
 
 def header(eyebrow: str, title: str, sub: str):
     st.markdown(
-        f'<div class="cr-head cr-fade"><div class="cr-eyebrow">{eyebrow}</div>'
-        f"<h1>{title}</h1><div class='cr-sub'>{sub}</div>"
-        f'<div class="cr-rule"></div></div>',
+        f'<div class="cr-head"><div class="cr-eyebrow">{eyebrow}</div>'
+        f"<h1>{title}</h1><div class='cr-sub'>{sub}</div></div>",
         unsafe_allow_html=True,
     )
 
@@ -136,21 +134,30 @@ def header(eyebrow: str, title: str, sub: str):
 # ---------------------------------------------------------------------------
 
 st.sidebar.markdown(
-    '<div class="cr-brand">Credit Risk Workbench</div>'
-    '<div class="cr-brand-sub">INFO7374 · Trading System Engineering</div>',
+    '<div class="cr-brand-block"><div class="cr-brand">Credit Risk Workbench</div>'
+    '<div class="cr-brand-sub">INFO7374 · Trading System Engineering</div></div>',
     unsafe_allow_html=True,
 )
-st.sidebar.markdown("<div style='height:.9rem'></div>", unsafe_allow_html=True)
 
-PAGES = [
-    "Overview",
-    "Data Explorer",
-    "Feature Selection",
-    "Model Performance",
-    "SHAP & Ablation",
-    "Risk Calculator",
-]
-page = st.sidebar.radio("Navigate", PAGES, label_visibility="collapsed")
+# label -> (Material icon, URL slug)
+NAV = {
+    "Overview": ("dashboard", "overview"),
+    "Data Explorer": ("table_chart", "data"),
+    "Feature Selection": ("filter_alt", "features"),
+    "Model Performance": ("leaderboard", "models"),
+    "SHAP & Ablation": ("science", "shap"),
+    "Risk Calculator": ("calculate", "calculator"),
+}
+PAGES = list(NAV)
+_from_url = {slug: p for p, (_, slug) in NAV.items()}.get(st.query_params.get("page"), PAGES[0])
+# Still a radio underneath (one rerun per click, keyboard support); theme.CSS
+# hides the dots and draws each option as a menu item. The page is mirrored in
+# the URL (?page=...) so a refresh or a shared link opens the same page.
+page = st.sidebar.radio(
+    "Navigate", PAGES, index=PAGES.index(_from_url), key="nav",
+    label_visibility="collapsed", format_func=lambda p: f":material/{NAV[p][0]}: {p}",
+)
+st.query_params["page"] = NAV[page][1]
 
 missing = [
     p.name for p in (
@@ -162,19 +169,18 @@ missing = [
 if missing:
     st.sidebar.error("Missing artifacts:\n" + "\n".join(f"- `{m}`" for m in missing))
 
-# Page-specific controls render here, above the footer note — pages run after this
+# Page-specific controls render here, above the footer note. Pages run after this
 # block, so without a reserved slot their widgets land below the divider.
 SIDEBAR_SLOT = st.sidebar.container()
 
 st.sidebar.divider()
 _sel = get_selected()["features"]
 st.sidebar.markdown(
-    f"<div style='font-size:.78rem;color:{T.INK_3};line-height:1.65'>"
-    f"<b style='color:{T.INK_2}'>1,000</b> synthetic borrowers<br>"
-    f"<b style='color:{T.INK_2}'>200</b> candidate features<br>"
-    f"<b style='color:{T.INK_2}'>{len(_sel[PD_COL])}</b> retained for PD · "
-    f"<b style='color:{T.INK_2}'>{len(_sel[LGD_COL])}</b> for LGD<br><br>"
-    "Models are pre-trained. The 20% test split was scored once."
+    "<div class='cr-facts'>"
+    "<b>1,000</b> synthetic borrowers<br>"
+    "<b>200</b> candidate features<br>"
+    f"<b>{len(_sel[PD_COL])}</b> retained for PD · <b>{len(_sel[LGD_COL])}</b> for LGD"
+    "<span class='cr-facts-note'>Models are pre-trained. The 20% test split was scored once.</span>"
     "</div>",
     unsafe_allow_html=True,
 )
@@ -200,10 +206,10 @@ def page_overview() -> None:
 
     tiles([
         ("Features in", "200", "100 numeric · 100 binary", False),
-        ("Retained — PD", f"{len(sel[PD_COL])}", f"{len(sel[PD_COL])/200:.0%} of candidates", True),
-        ("Retained — LGD", f"{len(sel[LGD_COL])}", f"{len(sel[LGD_COL])/200:.0%} of candidates", True),
-        ("Best test R² — PD", f"{best_pd.Test_R2:.3f}", f"{best_pd.Model} · RMSE {best_pd.Test_RMSE:.4f}", False),
-        ("Best test R² — LGD", f"{best_lgd.Test_R2:.3f}", f"{best_lgd.Model} · RMSE {best_lgd.Test_RMSE:.4f}", False),
+        ("Retained for PD", f"{len(sel[PD_COL])}", f"{len(sel[PD_COL])/200:.0%} of candidates", True),
+        ("Retained for LGD", f"{len(sel[LGD_COL])}", f"{len(sel[LGD_COL])/200:.0%} of candidates", True),
+        ("Best test R² for PD", f"{best_pd.Test_R2:.3f}", f"{best_pd.Model} · RMSE {best_pd.Test_RMSE:.4f}", False),
+        ("Best test R² for LGD", f"{best_lgd.Test_R2:.3f}", f"{best_lgd.Model} · RMSE {best_lgd.Test_RMSE:.4f}", False),
     ])
 
     st.markdown(T.section("How it was built"), unsafe_allow_html=True)
@@ -213,7 +219,7 @@ def page_overview() -> None:
          "Ridge, LASSO, ElasticNet and Least Angle Regression, each behind a "
          "scaler and cross-validated. Because one LASSO fit is an unstable "
          "estimate of a feature <i>set</i>, the final call comes from "
-         "<b>bootstrap stability selection</b> — 300 refits on random 50% "
+         "<b>bootstrap stability selection</b>: 300 refits on random 50% "
          "subsamples, keeping only what survives ≥ 80% of them."),
         ("02", "Tree ensembles",
          "Random Forest and XGBoost tuned by randomized search over K-fold CV, "
@@ -243,7 +249,7 @@ def page_overview() -> None:
                 "PD and LGD share no drivers at all",
                 "The two targets correlate at r = −0.035, and the selected sets "
                 "do not overlap by a single feature. Modelling them separately "
-                "is not a convenience — it is what the data calls for.",
+                "is not a convenience; it is what the data calls for.",
             )
             + T.note(
                 "⚠ We audited our own feature set and found a mistake in it",
@@ -295,7 +301,7 @@ def page_data() -> None:
     c1, c2 = st.columns(2, gap="medium")
     for col, target, colour in ((c1, PD_COL, T.SERIES_1), (c2, LGD_COL, T.SERIES_2)):
         with col:
-            st.markdown(f"**{TARGET_SHORT[target]}** — `{target}`")
+            st.markdown(f"**{TARGET_SHORT[target]}** · `{target}`")
             fig = go.Figure()
             fig.add_trace(go.Histogram(
                 x=df[target], nbinsx=44, marker_color=colour,
@@ -316,7 +322,7 @@ def page_data() -> None:
         T.note(
             "PD is not a 0/1 label",
             "It is a continuous, right-skewed rate in (0, 1), so the task is "
-            "<b>regression</b> — matching the guideline's wording. LGD is also a "
+            "<b>regression</b>, matching the guideline's wording. LGD is also a "
             "rate in (0, 1): the guideline calls it 'positive continuous', but "
             "empirically it runs 0.059–0.947, the standard LGD convention.",
         ),
@@ -325,7 +331,8 @@ def page_data() -> None:
 
     st.markdown(T.section("Univariate signal screen"), unsafe_allow_html=True)
     c1, c2 = st.columns(2, gap="medium")
-    target = c1.selectbox("Target", TARGETS, format_func=lambda t: f"{TARGET_SHORT[t]} — {t}")
+    target = c1.radio("Target", TARGETS, horizontal=True, key="target_data",
+                      format_func=lambda t: f"{TARGET_SHORT[t]} · {t}")
     k = c2.slider("Features shown", 5, 40, 15)
 
     screen = get_csv("eda_correlation_screen.csv")
@@ -349,7 +356,7 @@ def page_data() -> None:
          barmode="overlay", bargap=0.34)
 
     st.caption(
-        f"Shaded band is ±1.96/√n ≈ ±{noise:.3f} — where a pure-noise feature's "
+        f"Shaded band is ±1.96/√n ≈ ±{noise:.3f}, where a pure-noise feature's "
         "correlation lands 95% of the time. This screen is linear, so it "
         "understates any feature acting only through curvature."
     )
@@ -358,13 +365,13 @@ def page_data() -> None:
         unsafe_allow_html=True,
     )
 
-    with st.expander("Scale audit — why standardization is mandatory"):
+    with st.expander("Scale audit: why standardization is mandatory"):
         scale = get_csv("eda_scale_audit.csv")
         if scale is not None:
             ratio = scale["std"].max() / scale["std"].min()
             st.markdown(
                 f"The 100 numeric features span standard deviations from "
-                f"**{scale['std'].min():.2f}** to **{scale['std'].max():.2f}** — a "
+                f"**{scale['std'].min():.2f}** to **{scale['std'].max():.2f}**, a "
                 f"**{ratio:.0f}× range**. L1/L2 penalties act on raw coefficient "
                 "magnitude, so unscaled, the penalty would fall almost entirely on "
                 "the small-scale columns regardless of how predictive they are. "
@@ -385,11 +392,12 @@ def page_selection() -> None:
     header(
         "Step 02",
         "Feature Selection",
-        "Ridge, LASSO, ElasticNet and Least Angle Regression — then bootstrap "
+        "Ridge, LASSO, ElasticNet and Least Angle Regression, then bootstrap "
         "stability selection, which turns an unstable single fit into a decision.",
     )
 
-    target = st.selectbox("Target", TARGETS, format_func=lambda t: f"{TARGET_SHORT[t]} — {t}")
+    target = st.radio("Target", TARGETS, horizontal=True, key="target_features",
+                      format_func=lambda t: f"{TARGET_SHORT[t]} · {t}")
     tag = TARGET_SHORT[target]
     sel_all = get_selected()
     feats = sel_all["features"][target]
@@ -411,7 +419,7 @@ def page_selection() -> None:
     st.markdown(
         T.note(
             "Ridge is the control, not a competitor",
-            "L2 shrinks coefficients but never to zero, so Ridge cannot select — "
+            "L2 shrinks coefficients but never to zero, so Ridge cannot select: "
             "it keeps all 200, and each noise column adds a little variance to "
             "every prediction. Meanwhile <code>ElasticNetCV</code> independently "
             "chose <code>l1_ratio = 1.0</code>, meaning it <i>became</i> LASSO: "
@@ -446,11 +454,11 @@ def page_selection() -> None:
     if target == PD_COL:
         st.markdown(
             T.note(
-                "⚠ An honest caveat — and how it resolved",
+                "⚠ An honest caveat, and how it resolved",
                 "<code>Feature_95</code> survives 81% against an 80% threshold, "
                 "with <code>Feature_104</code> (74%) and <code>Feature_64</code> "
                 "(72%) just below: the cut slices a shoulder, not a gap. The "
-                "drop-column ablation settled it — removing <code>Feature_95</code> "
+                "drop-column ablation settled it: removing <code>Feature_95</code> "
                 "changes CV RMSE by −0.0018, zero within noise and the same "
                 "magnitude as adding a feature known to be pure noise. SHAP ranks "
                 "it last of eight. <b>PD really has 7 drivers.</b> The 8-feature "
@@ -496,7 +504,7 @@ def page_selection() -> None:
          yaxis_title="standardized coefficient")
     st.caption(
         "Read right to left: at a heavy penalty every coefficient is zero, and as "
-        "the penalty relaxes, features enter one at a time — so order of entry "
+        "the penalty relaxes, features enter one at a time, so order of entry "
         "ranks usefulness. Grey lines are the ~190 features that never leave zero."
     )
 
@@ -521,12 +529,12 @@ def page_performance() -> None:
 
     res = get_csv("tree_model_results.csv", index_col=None)
     if res is None:
-        st.error("`tree_model_results.csv` not found — run notebook 03.")
+        st.error("`tree_model_results.csv` not found. Run notebook 03.")
         return
 
     tag = st.radio(
-        "Target", ["PD", "LGD"], horizontal=True,
-        format_func=lambda t: f"{t} — {'Default_Probability' if t == 'PD' else 'Loss_Given_Default'}")
+        "Target", ["PD", "LGD"], horizontal=True, key="target_models",
+        format_func=lambda t: f"{t} · {'Default_Probability' if t == 'PD' else 'Loss_Given_Default'}")
     sub = res[res.Target == tag].copy()
     best = sub.sort_values("Test_RMSE").iloc[0]
     full_best = sub[sub.Features == "full"].sort_values("Test_RMSE").iloc[0]
@@ -541,8 +549,8 @@ def page_performance() -> None:
     st.markdown(T.section("Full vs selected features"), unsafe_allow_html=True)
     c1, c2 = st.columns(2, gap="medium")
     for col, metric, title, fmt in (
-        (c1, "Test_RMSE", "Test RMSE — lower is better", ".4f"),
-        (c2, "Test_R2", "Test R² — higher is better", ".3f"),
+        (c1, "Test_RMSE", "Test RMSE, lower is better", ".4f"),
+        (c2, "Test_R2", "Test R², higher is better", ".3f"),
     ):
         with col:
             st.markdown(f"**{title}**")
@@ -562,10 +570,11 @@ def page_performance() -> None:
     st.markdown(
         T.note(
             "✓ Selection won every single time",
-            "All four configurations improved on both cross-validation and the "
-            "held-out test set. Random Forest gained most — with "
-            "<code>max_features ≈ √200 ≈ 14</code>, most of its split candidates "
-            "were noise; drop to a handful of features and nearly every candidate "
+            "Selection improved both models on both targets, on cross-validation "
+            "and on the held-out test set. Random Forest gained most: on all 200 "
+            "features it drew about 60 candidates at each split, and with most "
+            "features being noise, many splits went to features that only looked "
+            "useful by chance. With a handful of strong features, every candidate "
             "carries signal. Tuning also ran far faster.",
             "good",
         ),
@@ -582,7 +591,7 @@ def page_performance() -> None:
 
     st.markdown(T.section("Predicted vs actual, held-out test set"), unsafe_allow_html=True)
     target = PD_COL if tag == "PD" else LGD_COL
-    model_name = st.selectbox("Model", ["XGBoost", "RandomForest"])
+    model_name = st.radio("Model", ["XGBoost", "RandomForest"], horizontal=True)
     bundle = get_model(model_name, target, "selected")
     _, X_te, _, y_te = get_split(target)
     pred = bundle["model"].predict(X_te[bundle["features"]])
@@ -600,7 +609,7 @@ def page_performance() -> None:
         hovertemplate="actual %{x:.3f}<br>predicted %{y:.3f}<extra></extra>"))
     plot(fig, 440, xaxis_title=f"actual {target}", yaxis_title="predicted")
     st.caption(
-        "Points sit flatter than the diagonal — the classic shrinkage pattern. "
+        "Points sit flatter than the diagonal: the classic shrinkage pattern. "
         "Extreme borrowers are pulled toward the mean, so the riskiest loans are "
         "systematically under-predicted rather than randomly mis-predicted."
     )
@@ -624,8 +633,8 @@ def page_shap_ablation() -> None:
     )
 
     tag = st.radio(
-        "Target", ["PD", "LGD"], horizontal=True,
-        format_func=lambda t: f"{t} — {'Default_Probability' if t == 'PD' else 'Loss_Given_Default'}",
+        "Target", ["PD", "LGD"], horizontal=True, key="target_shap",
+        format_func=lambda t: f"{t} · {'Default_Probability' if t == 'PD' else 'Loss_Given_Default'}",
     )
     target = PD_COL if tag == "PD" else LGD_COL
     vals, Xs = get_shap_values(target)
@@ -636,7 +645,7 @@ def page_shap_ablation() -> None:
 
     ablation = get_csv("ablation.csv", index_col=None)
     sub_ab = ablation[ablation.Target == tag].copy() if ablation is not None else None
-    max_drop_feat, max_drop_val = "—", 0.0
+    max_drop_feat, max_drop_val = "n/a", 0.0
     if sub_ab is not None and not sub_ab.empty:
         ref = sub_ab[sub_ab.Variant == "selected (all)"].iloc[0]
         sub_ab["delta_cv"] = sub_ab["CV_RMSE"] - ref["CV_RMSE"]
@@ -676,7 +685,7 @@ def page_shap_ablation() -> None:
 
     with c2:
         st.markdown("**Nonlinear dependence curve**")
-        inspect_feat = st.selectbox("Inspect feature", list(mean_abs.index))
+        inspect_feat = st.radio("Inspect feature", list(mean_abs.index), horizontal=True)
         idx = feats.index(inspect_feat)
         x_vals = Xs[inspect_feat].to_numpy()
         s_vals = vals[:, idx]
@@ -704,7 +713,7 @@ def page_shap_ablation() -> None:
 
     st.markdown(T.section("Drop-column ablation audit"), unsafe_allow_html=True)
     if sub_ab is None or sub_ab.empty:
-        st.error("`ablation.csv` not found — run notebook 03.")
+        st.error("`ablation.csv` not found. Run notebook 03.")
         return
 
     drops = sub_ab[sub_ab.Variant.str.startswith("drop ")].copy()
@@ -770,13 +779,13 @@ def page_calculator() -> None:
         "Risk Calculator",
         "Price a single loan. Adjust the drivers the models actually use and both "
         "re-score instantly. Because the PD and LGD feature sets are disjoint, "
-        "moving a PD driver leaves LGD untouched — and vice versa.",
+        "moving a PD driver leaves LGD untouched, and vice versa.",
     )
 
     df = get_raw()
     sel = get_selected()["features"]
     with SIDEBAR_SLOT:
-        model_name = st.selectbox("Scoring model", ["XGBoost", "RandomForest"])
+        model_name = st.radio("Scoring model", ["XGBoost", "RandomForest"], horizontal=True)
     pd_bundle = get_model(model_name, PD_COL, "selected")
     lgd_bundle = get_model(model_name, LGD_COL, "selected")
 
@@ -789,23 +798,30 @@ def page_calculator() -> None:
             st.session_state.row_idx = int(np.random.randint(len(df)))
         base = df.iloc[st.session_state.row_idx]
         c1.caption(f"Borrower #{st.session_state.row_idx} from the dataset.")
+        profile = f"row{st.session_state.row_idx}"
     else:
         base = df[ALL_FEATURES].median()
+        profile = "median"
 
     values: dict[str, float] = {}
-    tab_pd, tab_lgd = st.tabs([f"PD drivers ({len(sel[PD_COL])})", f"LGD drivers ({len(sel[LGD_COL])})"])
+    tab_pd, tab_lgd = st.container(border=True).tabs(
+        [f"PD drivers ({len(sel[PD_COL])})", f"LGD drivers ({len(sel[LGD_COL])})"])
 
+    # A keyed widget ignores a changed default value after its first render, so
+    # the profile goes into the key: a new profile gets fresh widgets at its values.
     def controls(container, feats, prefix):
         with container:
             cols = container.columns(2, gap="medium")
             for i, f in enumerate(feats):
+                key = f"{prefix}_{f}_{profile}"
                 with cols[i % 2]:
                     if f in BINARY_SET:
-                        values[f] = float(st.selectbox(f, [0, 1], index=int(base[f]), key=f"{prefix}_{f}"))
+                        values[f] = float(st.radio(f, [0, 1], index=int(base[f]), key=key,
+                                                   horizontal=True))
                     else:
                         lo, hi = float(df[f].min()), float(df[f].max())
                         values[f] = float(st.slider(f, lo, hi, float(base[f]),
-                                                    step=(hi - lo) / 200, key=f"{prefix}_{f}"))
+                                                    step=(hi - lo) / 200, key=key))
 
     controls(tab_pd, sel[PD_COL], "pd")
     controls(tab_lgd, sel[LGD_COL], "lgd")
@@ -822,7 +838,7 @@ def page_calculator() -> None:
     ead = st.number_input(
         "Exposure at Default (EAD)", min_value=1_000.0, max_value=10_000_000.0,
         value=float(DEFAULT_EAD), step=5_000.0, format="%0.0f",
-        help="Not present in the dataset — supply the loan's outstanding exposure.")
+        help="Not present in the dataset. Supply the loan's outstanding exposure.")
     el = pd_hat * lgd_hat * ead
 
     q90, q25 = df[PD_COL].quantile(0.90), df[PD_COL].quantile(0.25)
@@ -837,7 +853,7 @@ def page_calculator() -> None:
     h1, h2 = st.columns([2, 3], gap="medium")
     with h1:
         st.markdown(
-            f'<div class="cr-hero cr-fade"><div class="cr-hero-label">Expected Loss</div>'
+            f'<div class="cr-hero"><div class="cr-hero-label">Expected Loss</div>'
             f'<div class="cr-hero-value">${el:,.0f}</div>'
             f'<div class="cr-hero-note">{el/ead:.2%} of ${ead:,.0f} exposure</div>'
             f'<div style="margin-top:.9rem"><span class="cr-pill" '
@@ -845,11 +861,10 @@ def page_calculator() -> None:
             unsafe_allow_html=True,
         )
     with h2:
-        cc1, cc2 = st.columns(2, gap="small")
-        cc1.markdown(T.tile("Probability of Default", f"{pd_hat:.1%}",
-                            f"portfolio mean {df[PD_COL].mean():.1%}", True), unsafe_allow_html=True)
-        cc2.markdown(T.tile("Loss Given Default", f"{lgd_hat:.1%}",
-                            f"portfolio mean {df[LGD_COL].mean():.1%}", True), unsafe_allow_html=True)
+        tiles([
+            ("Probability of Default", f"{pd_hat:.1%}", f"portfolio mean {df[PD_COL].mean():.1%}", True),
+            ("Loss Given Default", f"{lgd_hat:.1%}", f"portfolio mean {df[LGD_COL].mean():.1%}", True),
+        ])
         st.markdown("<div style='height:.7rem'></div>", unsafe_allow_html=True)
         st.latex(rf"EL = {pd_hat:.4f} \times {lgd_hat:.4f} \times {ead:,.0f} = {el:,.0f}")
 
@@ -891,3 +906,28 @@ try:
 except FileNotFoundError as exc:
     st.error(f"Missing artifact: {exc}")
     st.caption("Run the notebooks in order to regenerate the artifacts.")
+
+# Page-switch behaviour: start the new page at the top, replay the entrance
+# animation on elements Streamlit reused from the previous page, and on phones
+# close the overlay sidebar so the chosen page is actually visible. Streamlit
+# re-runs this script whenever it remounts the element (e.g. a widget change
+# adds rows above it), so it remembers the last page and acts only on a switch.
+_PAGE_SWITCH_JS = """<script data-page="__SLUG__">
+(() => {
+  if (window.__crPage === "__SLUG__") return;
+  window.__crPage = "__SLUG__";
+  const main = document.querySelector('[data-testid="stMain"]');
+  if (main) {
+    main.scrollTo({ top: 0, behavior: "instant" });
+    for (const a of main.getAnimations({ subtree: true })) {
+      if (a.animationName === "crRise") { a.cancel(); a.play(); }
+    }
+  }
+  const sidebar = document.querySelector('[data-testid="stSidebar"]');
+  if (window.matchMedia("(max-width: 768px)").matches
+      && sidebar && sidebar.getAttribute("aria-expanded") === "true") {
+    document.querySelector('[data-testid="stSidebarCollapseButton"] button')?.click();
+  }
+})();
+</script>"""
+st.html(_PAGE_SWITCH_JS.replace("__SLUG__", NAV[page][1]), unsafe_allow_javascript=True)
