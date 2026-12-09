@@ -444,8 +444,8 @@ def page_selection() -> None:
     fig.add_vline(x=thr, line_dash="dash", line_color=T.INK, line_width=1.5,
                   annotation_text=f"threshold {thr:.0%}", annotation_position="top",
                   annotation_font=dict(size=11, color=T.INK))
-    plot(fig, 540, xaxis_title="fraction of subsamples retaining the feature",
-         xaxis_range=[0, 1.14], showlegend=False)
+    plot(fig, 540, xaxis_title="fraction of subsamples that kept it",
+         xaxis_range=[0, 1.14], showlegend=False, margin=dict(l=8, r=8, t=24, b=8))
     st.caption(
         "Blue = retained · grey = rejected. Every bar is direct-labelled, so the "
         "cut never rests on colour alone."
@@ -500,7 +500,7 @@ def page_selection() -> None:
     fig.add_vline(x=float(np.log10(cv_alpha)), line_dash="dash", line_color=T.INK,
                   line_width=1.5, annotation_text=f"CV α = {cv_alpha:.4f}",
                   annotation_font=dict(size=11, color=T.INK))
-    plot(fig, 430, xaxis_title="log10(α)    ←  weaker penalty    |    stronger penalty  →",
+    plot(fig, 430, xaxis_title="log10(α), higher = stronger penalty",
          yaxis_title="standardized coefficient")
     st.caption(
         "Read right to left: at a heavy penalty every coefficient is zero, and as "
@@ -732,7 +732,7 @@ def page_shap_ablation() -> None:
     ))
     lo_x = min(-0.006, float(drops["delta_cv"].min()) * 1.35)
     hi_x = float(drops["delta_cv"].max()) * 1.22
-    plot(fig, 340, xaxis_title="Δ CV RMSE when feature is removed  (positive = model gets worse)",
+    plot(fig, 340, xaxis_title="Δ CV RMSE when removed",
          xaxis_range=[lo_x, hi_x], showlegend=False)
     st.caption("Blue = genuine driver (removing it hurts CV RMSE) · red = zero/negative contribution.")
 

@@ -72,6 +72,13 @@ SIDEBAR_ICON = "data:image/svg+xml," + quote(_SIDEBAR_SVG)
 NAV = '.st-key-nav [role="radiogroup"]'
 SEG = '[data-testid="stElementContainer"]:not(.st-key-nav) [data-testid="stRadio"] [role="radiogroup"]'
 
+# The card around a Plotly chart goes on its element container. Streamlit fixes
+# that box to the figure height and sizes the figure to whatever space is left
+# inside it, so padding there shrinks the figure to fit. Padding on the chart
+# element itself would push the figure down and clip its x-axis labels.
+CHART = ('[data-testid="stElementContainer"]:has(> [data-testid="stFullScreenFrame"]'
+         ' > [data-testid="stPlotlyChart"])')
+
 # ---------------------------------------------------------------------------
 # Plotly template
 # ---------------------------------------------------------------------------
@@ -253,9 +260,9 @@ CSS = f"""
   }}
 
   /* ---- charts, tables, images, expanders: white cards on the grey page ---- */
-  [data-testid="stPlotlyChart"] {{
+  {CHART} {{
     background: {SURFACE}; border-radius: 18px; padding: .9rem 1rem .7rem;
-    box-shadow: var(--cr-shadow); overflow: hidden;
+    box-shadow: var(--cr-shadow);
   }}
   [data-testid="stDataFrame"] {{ border-radius: 14px; overflow: hidden; box-shadow: var(--cr-shadow); }}
   [data-testid="stImage"] img {{ border-radius: 14px; }}
@@ -453,7 +460,7 @@ CSS = f"""
      so a new page always enters the same way. */
   @media (prefers-reduced-motion: no-preference) {{
     .cr-head, .cr-tile, .cr-card, .cr-note, .cr-hero, .cr-section,
-    [data-testid="stPlotlyChart"], [data-testid="stDataFrame"], [data-testid="stExpander"] {{
+    {CHART}, [data-testid="stDataFrame"], [data-testid="stExpander"] {{
       animation: crRise .7s var(--cr-ease-out) both;
     }}
     .cr-tiles > :nth-child(2), .cr-grid > :nth-child(2) {{ animation-delay: .05s; }}
