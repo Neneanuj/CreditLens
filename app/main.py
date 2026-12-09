@@ -270,8 +270,8 @@ def page_overview() -> None:
                 f'<div class="cr-eyebrow">{TARGET_SHORT[target]} drivers</div>'
                 f'<div style="margin:.6rem 0 .2rem">{T.chips(sel[target], BINARY_SET)}</div>'
                 f'<p style="font-size:.78rem;color:{T.INK_3};margin:.4rem 0 0">'
-                '<span style="color:#175ba6">■</span> numeric &nbsp;&nbsp;'
-                '<span style="color:#a2450f">■</span> binary</p></div>',
+                f'<span style="color:{T.CHIP_NUM_TEXT}">■</span> numeric &nbsp;&nbsp;'
+                f'<span style="color:{T.CHIP_BIN_TEXT}">■</span> binary</p></div>',
                 unsafe_allow_html=True,
             )
 
@@ -342,7 +342,8 @@ def page_data() -> None:
     noise = 1.96 / np.sqrt(len(df))
 
     fig = go.Figure()
-    fig.add_vrect(x0=-noise, x1=noise, fillcolor=T.NEUTRAL_MARK, opacity=0.5, line_width=0)
+    fig.add_vrect(x0=-noise, x1=noise, fillcolor=T.NEUTRAL_MARK, opacity=0.5, line_width=0,
+                  layer="below")
     for kind, colour in (("numeric", T.SERIES_1), ("binary", T.SERIES_2)):
         sub = top[top["kind"] == kind]
         if sub.empty:
@@ -490,11 +491,10 @@ def page_selection() -> None:
             fig.add_trace(go.Scatter(
                 x=loga, y=coefs[j], mode="lines", showlegend=False, hoverinfo="skip",
                 line=dict(color=T.NEUTRAL_MARK, width=1), opacity=0.55))
-    ramp = ["#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#519ced", "#6aabf1", "#84b9f3", "#9dc8f7"]
     for rank, j in enumerate(strong):
         fig.add_trace(go.Scatter(
             x=loga, y=coefs[j], mode="lines", name=names[j],
-            line=dict(color=ramp[rank % len(ramp)], width=2),
+            line=dict(color=T.PATH_RAMP[rank % len(T.PATH_RAMP)], width=2),
             hovertemplate=f"{names[j]}<br>log10(α) = %{{x:.2f}}<br>coef = %{{y:.4f}}<extra></extra>"))
     cv_alpha = float(perf.loc["LASSO", "alpha"])
     fig.add_vline(x=float(np.log10(cv_alpha)), line_dash="dash", line_color=T.INK,
@@ -843,17 +843,17 @@ def page_calculator() -> None:
 
     q90, q25 = df[PD_COL].quantile(0.90), df[PD_COL].quantile(0.25)
     if pd_hat > q90:
-        pill, pill_bg, pill_fg, icon = "High risk", "rgba(220,60,61,.12)", "#a81f20", "▲"
+        pill, pill_bg, pill_fg, icon = "High risk", "rgba(58,16,17,.88)", T.CRITICAL_TEXT, "▲"
     elif pd_hat < q25:
-        pill, pill_bg, pill_fg, icon = "Low risk", "rgba(10,172,35,.12)", T.SUCCESS_TEXT, "▼"
+        pill, pill_bg, pill_fg, icon = "Low risk", "rgba(9,44,16,.88)", T.SUCCESS_TEXT, "▼"
     else:
-        pill, pill_bg, pill_fg, icon = "Moderate risk", "rgba(251,179,21,.18)", "#8a5d00", "●"
+        pill, pill_bg, pill_fg, icon = "Moderate risk", "rgba(60,44,6,.88)", T.WARNING_TEXT, "●"
 
     st.markdown(T.section("Result"), unsafe_allow_html=True)
     h1, h2 = st.columns([2, 3], gap="medium")
     with h1:
         st.markdown(
-            f'<div class="cr-hero"><div class="cr-hero-label">Expected Loss</div>'
+            f'<div class="cr-hero cr-glowing">{T.GLOW}<div class="cr-hero-label">Expected Loss</div>'
             f'<div class="cr-hero-value">${el:,.0f}</div>'
             f'<div class="cr-hero-note">{el/ead:.2%} of ${ead:,.0f} exposure</div>'
             f'<div style="margin-top:.9rem"><span class="cr-pill" '
@@ -930,4 +930,5 @@ _PAGE_SWITCH_JS = """<script data-page="__SLUG__">
   }
 })();
 </script>"""
-st.html(_PAGE_SWITCH_JS.replace("__SLUG__", NAV[page][1]), unsafe_allow_javascript=True)
+st.html(T.BACKGROUND_JS + _PAGE_SWITCH_JS.replace("__SLUG__", NAV[page][1]),
+        unsafe_allow_javascript=True)
